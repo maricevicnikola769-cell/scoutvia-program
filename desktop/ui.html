@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Scoutvia</title>
+<style>
+/* Traka Scoutvia pregledača: gore kartice na teget pozadini (sa dugmićima prozora desno),
+   ispod svetla traka sa dugmićima i adresom. Ispod nje program prikazuje sajt. */
+:root{--navy:#0b2a5b;--or:#ff7a1a;--blue:#1677ff;--bar:#f3f6fb;--ink:#101418;--mute:#5a6570;--line:#dfe5ee}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:86px;overflow:hidden;background:var(--navy);font:13px/1.2 "Segoe UI",system-ui,sans-serif;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+
+.traka{height:40px;display:flex;align-items:flex-end;gap:4px;padding:0 150px 0 8px;-webkit-app-region:drag;
+  background:radial-gradient(500px 120px at 20% -40%,rgba(22,119,255,.45),transparent 70%),var(--navy)}
+.znak{flex:none;width:24px;height:24px;margin:0 4px 8px 2px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+.kartice{display:flex;align-items:flex-end;gap:2px;min-width:0;flex:0 1 auto;overflow:hidden;height:40px}
+.k{-webkit-app-region:no-drag;position:relative;display:flex;align-items:center;gap:8px;height:34px;width:220px;min-width:44px;flex:0 1 220px;
+  padding:0 8px 0 12px;border-radius:10px 10px 0 0;color:rgba(255,255,255,.78);transition:background .15s}
+.k:hover{background:rgba(255,255,255,.09)}
+.k.on{background:var(--bar);color:var(--navy);box-shadow:0 -2px 10px rgba(0,0,0,.18)}
+.k.on::before,.k.on::after{content:"";position:absolute;bottom:0;width:10px;height:10px;background:radial-gradient(circle at 0 0,transparent 9.5px,var(--bar) 10px)}
+.k.on::before{left:-10px;transform:scaleX(-1)}.k.on::after{right:-10px}
+.k:not(.on)+.k:not(.on)::after{content:"";position:absolute;left:-2px;top:10px;height:16px;width:1px;background:rgba(255,255,255,.22)}
+.k img,.k .vrti,.k .prazno{flex:none;width:16px;height:16px;border-radius:3px}
+.k .prazno{background:rgba(255,255,255,.25);mask:url("build/icon.png") center/contain no-repeat;-webkit-mask:url("build/icon.png") center/contain no-repeat;background:currentColor;opacity:.6}
+.vrti{border:2px solid rgba(127,140,160,.35);border-top-color:var(--or);border-radius:50%!important;animation:v .7s linear infinite}
+@keyframes v{to{transform:rotate(360deg)}}
+.k .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-mask:linear-gradient(90deg,#000 85%,transparent);mask:linear-gradient(90deg,#000 85%,transparent)}
+.k .x{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:15px;line-height:1;opacity:.7}
+.k .x:hover{background:rgba(127,140,160,.25);opacity:1}
+.k.usko .t{display:none}.k.usko:not(.on) .x{display:none}
+.k.prevuci{opacity:.5}
+.plus{-webkit-app-region:no-drag;flex:none;width:30px;height:30px;margin:0 0 4px 4px;border-radius:50%;color:#fff;font-size:20px;line-height:1;display:grid;place-items:center}
+.plus:hover{background:rgba(255,255,255,.14)}
+
+.alati{height:46px;display:flex;align-items:center;gap:4px;padding:0 10px;background:var(--bar);border-bottom:1px solid var(--line)}
+.d{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#2c3a4b}
+.d:hover:not(:disabled){background:#e2e8f1}
+.d:disabled{opacity:.35;cursor:default}
+.d svg{width:18px;height:18px}
+.adresa{flex:1;display:flex;align-items:center;gap:8px;height:34px;margin:0 6px;padding:0 6px 0 12px;background:#fff;border:1px solid var(--line);border-radius:999px;transition:box-shadow .15s,border-color .15s}
+.adresa:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px rgba(22,119,255,.18)}
+.adresa svg{flex:none;width:15px;height:15px;color:#6b7684}
+.adresa svg.sig{color:#127a3a}
+.adresa input{flex:1;border:0;outline:none;background:none;font:14px "Segoe UI",system-ui,sans-serif;color:var(--ink);user-select:text}
+.adresa input::placeholder{color:#8a95a3}
+.zum{flex:none;height:24px;padding:0 9px;border-radius:999px;background:#e8eef7;color:var(--navy);font-weight:600;font-size:12px}
+.sv{flex:none;height:34px;padding:0 14px 0 10px;border-radius:999px;display:flex;align-items:center;gap:7px;font-weight:700;color:#fff;
+  background:linear-gradient(135deg,#ff8a2a,#ff5f1f);box-shadow:0 3px 10px rgba(255,95,31,.3)}
+.sv img{width:18px;height:18px}
+.sv:hover{filter:brightness(1.06)}
+.iz{flex:none;height:34px;padding:0 13px;border-radius:999px;display:flex;align-items:center;gap:6px;font-weight:700;color:var(--navy);background:#fff;border:1px solid var(--line)}
+.iz:hover{border-color:var(--blue)}
+@media(max-width:700px){.sv span,.iz span{display:none}.sv,.iz{padding:0 8px}}
+@media (prefers-reduced-motion:reduce){.vrti{animation-duration:2s}}
+</style>
+</head>
+<body>
+<div class="traka">
+  <img class="znak" src="build/icon.png" alt="">
+  <div class="kartice" id="kartice" role="tablist" aria-label="Kartice"></div>
+  <button class="plus" id="plus" title="Nova kartica (Ctrl+T)" aria-label="Nova kartica">+</button>
+</div>
+<div class="alati">
+  <button class="d" id="nazad" title="Nazad (Alt+←)" aria-label="Nazad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+  <button class="d" id="napred" title="Napred (Alt+→)" aria-label="Napred"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  <button class="d" id="osvezi" title="Osveži (F5)" aria-label="Osveži"></button>
+  <button class="d" id="kuca" title="Početna: Scoutvia (Alt+Home)" aria-label="Početna"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7M6 9.5V20h4.5v-5h3v5H18V9.5"/></svg></button>
+  <form class="adresa" id="af" autocomplete="off">
+    <svg id="ika" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="adr" spellcheck="false" placeholder="Pretraži na Scoutvia ili upiši adresu sajta" aria-label="Adresa i pretraga">
+    <button type="button" class="zum" id="zum" hidden title="Vrati na 100% (Ctrl+0)"></button>
+  </form>
+  <button class="iz" id="iz" title="Napravi izveštaj o biznis ideji za kupca">📄 <span>Izveštaj</span></button>
+  <button class="sv" id="sv" title="Otvori Scoutvia u novoj kartici"><img src="build/icon.png" alt=""><span>Scoutvia</span></button>
+</div>
+<script>
+const P = window.pregledac, $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const IK_OSV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>';
+const IK_STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const IK_KATANAC = '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
+const IK_TRAZI = '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>';
+let st = { lista: [], aktivna: null }, vuce = null;
+
+function crtaj() {
+  const k = $('kartice');
+  const sirina = Math.max(44, Math.min(220, (k.parentElement.clientWidth - 230) / Math.max(1, st.lista.length)));
+  k.innerHTML = st.lista.map(t => `<div class="k${t.id === st.aktivna ? ' on' : ''}${sirina < 90 ? ' usko' : ''}" role="tab" aria-selected="${t.id === st.aktivna}" draggable="true" data-id="${t.id}" title="${esc(t.naslov)}" style="flex-basis:${sirina}px">
+      ${t.ucitava ? '<span class="vrti"></span>' : t.ikona ? `<img src="${esc(t.ikona)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'prazno'}))">` : '<span class="prazno"></span>'}
+      <span class="t">${esc(t.naslov)}</span><button class="x" data-x="${t.id}" title="Zatvori (Ctrl+W)" aria-label="Zatvori karticu">×</button></div>`).join('');
+  const a = st.lista.find(t => t.id === st.aktivna);
+  $('nazad').disabled = !st.nazad; $('napred').disabled = !st.napred;
+  $('osvezi').innerHTML = a?.ucitava ? IK_STOP : IK_OSV; $('osvezi').title = a?.ucitava ? 'Zaustavi (Esc)' : 'Osveži (F5)';
+  if (document.activeElement !== $('adr')) $('adr').value = a?.adresa || '';
+  const sig = /^https:/.test(a?.adresa || '');
+  $('ika').innerHTML = sig ? IK_KATANAC : IK_TRAZI; $('ika').classList.toggle('sig', sig);
+  $('zum').hidden = st.zum === 100; $('zum').textContent = st.zum + '%';
+}
+P.naStanje(s => { st = s; crtaj(); });
+P.naFokusAdrese(() => { $('adr').focus(); $('adr').select(); });
+addEventListener('resize', crtaj);
+
+$('kartice').addEventListener('click', e => {
+  const x = e.target.closest('[data-x]'); if (x) { e.stopPropagation(); return P.posalji('zatvori', +x.dataset.x); }
+  const k = e.target.closest('.k'); if (k) P.posalji('aktiviraj', +k.dataset.id);
+});
+$('kartice').addEventListener('auxclick', e => { const k = e.target.closest('.k'); if (k && e.button === 1) P.posalji('zatvori', +k.dataset.id); });
+$('kartice').addEventListener('dragstart', e => { const k = e.target.closest('.k'); if (!k) return; vuce = +k.dataset.id; k.classList.add('prevuci'); e.dataTransfer.effectAllowed = 'move'; });
+$('kartice').addEventListener('dragover', e => { if (vuce) e.preventDefault(); });
+$('kartice').addEventListener('drop', e => { e.preventDefault(); const k = e.target.closest('.k'); if (k && vuce) P.posalji('premesti', [vuce, +k.dataset.id]); vuce = null; });
+$('kartice').addEventListener('dragend', () => { vuce = null; crtaj(); });
+document.querySelector('.traka').addEventListener('dblclick', e => { if (e.target.classList.contains('kartice')) P.posalji('nova'); });
+$('plus').onclick = () => P.posalji('nova');
+$('nazad').onclick = () => P.posalji('nazad');
+$('napred').onclick = () => P.posalji('napred');
+$('osvezi').onclick = () => P.posalji('osvezi');
+$('kuca').onclick = () => P.posalji('pocetna');
+$('zum').onclick = () => P.posalji('zum', 0);
+$('sv').onclick = () => P.posalji('nova');
+$('iz').onclick = () => P.posalji('izvestaj');
+$('af').addEventListener('submit', e => { e.preventDefault(); const v = $('adr').value.trim(); if (v) { P.posalji('idi', v); $('adr').blur(); } });
+$('adr').addEventListener('focus', () => setTimeout(() => $('adr').select(), 0));
+$('adr').addEventListener('keydown', e => { if (e.key === 'Escape') { $('adr').blur(); crtaj(); } });
+$('adr').addEventListener('blur', crtaj);
+// Prečice rade i kad je fokus na traci (osim običnog kucanja u adresi)
+addEventListener('keydown', e => {
+  const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  const nasa = c && 'tw=+-0123456789'.includes(k) || c && (k === 'tab' || k === 'l' || k === 'r') || /^f(5|6|11)$/.test(k) || e.altKey && /^arrow(left|right)$|^home$/.test(k);
+  if (!nasa) return;
+  if (c && k === 'l' || k === 'f6') { e.preventDefault(); $('adr').focus(); return; }
+  e.preventDefault(); P.posalji('precica', { type: 'keyDown', key: e.key, control: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, alt: e.altKey });
+});
+crtaj();
+</script>
+</body>
+</html>

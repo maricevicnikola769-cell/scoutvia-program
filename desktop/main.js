@@ -1,0 +1,254 @@
+// Scoutvia pregledač za računar: pravi pregledač sa karticama, trakom za adresu i dugmićima
+// nazad / napred / osveži / početna. Početna stranica je tvoja Scoutvia (adresa u config.json,
+// ili je GitHub upiše pri pravljenju). Reči u traci za adresu se traže preko Scoutvia.
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, clipboard, session, shell, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
+const URL_APP = String(cfg.url || '').replace(/\/+$/, '');
+const IMA_SCOUTVIA = (() => { try { return !new URL(URL_APP).host.startsWith('upisi-id-projekta'); } catch { return false; } })();
+const UI_H = 86;                 // visina trake sa karticama i trake za adresu
+const OFFLINE = path.join(__dirname, 'offline.html');
+const SESIJA = () => path.join(app.getPath('userData'), 'sesija.json');
+
+// Neki sajtovi odbijaju nepoznate pregledače: predstavljamo se kao obični Chrome
+app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|scoutvia-desktop|Scoutvia)\/\S+/g, '');
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let win, aktivna = null, sledeciId = 1, puniEkran = false;
+const kartice = new Map();       // id -> { id, view, greska }
+
+const pocetna = () => IMA_SCOUTVIA ? URL_APP : 'file://' + OFFLINE.replace(/\\/g, '/') + '?greska=adresa';
+
+// Šta je upisano u traku: adresa sajta ili reči za pretragu
+function uAdresu(tekst) {
+  const t = String(tekst || '').trim();
+  if (!t) return pocetna();
+  if (/^(https?|file):\/\//i.test(t)) return t;
+  // localhost i IP adrese u kućnoj mreži idu preko http, ostali sajtovi preko https
+  if (/^(localhost|127\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?(\/\S*)?$/i.test(t)) return 'http://' + t;
+  if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(t)) return 'https://' + t;
+  return IMA_SCOUTVIA ? `${URL_APP}/?tab=2&q=${encodeURIComponent(t)}` : `https://search.brave.com/search?q=${encodeURIComponent(t)}`;
+}
+const bezbedno = u => /^(https?:|file:)/i.test(u);
+
+function granice() {
+  const [w, h] = win.getContentSize();
+  return puniEkran ? { x: 0, y: 0, width: w, height: h } : { x: 0, y: UI_H, width: w, height: Math.max(0, h - UI_H) };
+}
+
+// ---------- Stanje za traku (kartice, adresa, dugmad) ----------
+let zakazano = false;
+function javi() {
+  if (zakazano || !win) return; zakazano = true;
+  setTimeout(() => {
+    zakazano = false; if (!win || win.isDestroyed()) return;
+    const lista = [...kartice.values()].map(k => {
+      const wc = k.view.webContents;
+      return { id: k.id, naslov: k.greska ? 'Nema veze' : (wc.getTitle() || 'Nova kartica'), ikona: k.ikona || '',
+        ucitava: wc.isLoading(), adresa: k.greska || prikaziAdresu(wc.getURL()) };
+    });
+    const a = kartice.get(aktivna), wc = a?.view.webContents;
+    win.webContents.send('stanje', { lista, aktivna, nazad: !!wc?.navigationHistory.canGoBack(), napred: !!wc?.navigationHistory.canGoForward(),
+      zum: wc ? Math.round(wc.getZoomFactor() * 100) : 100 });
+    const naslov = a ? (a.greska ? 'Nema veze' : wc.getTitle()) : '';
+    win.setTitle(naslov ? naslov + ' – Scoutvia' : 'Scoutvia');
+  }, 30);
+}
+function prikaziAdresu(u) { return u.startsWith('file:') && u.includes('offline.html') ? '' : u; }
+
+// ---------- Kartice ----------
+function novaKartica(url = pocetna(), aktiviraj = true, posle = aktivna) {
+  const id = sledeciId++;
+  const view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'tab-preload.js') } });
+  view.setBackgroundColor('#ffffff');
+  const k = { id, view, greska: '', ikona: '' };
+  // nova kartica ide odmah posle trenutne, kao u Chrome-u
+  const stare = [...kartice.entries()]; kartice.clear(); let ubacena = false;
+  for (const [kid, kk] of stare) { kartice.set(kid, kk); if (kid === posle) { kartice.set(id, k); ubacena = true; } }
+  if (!ubacena) kartice.set(id, k);
+
+  const wc = view.webContents;
+  wc.setWindowOpenHandler(({ url: u }) => { if (bezbedno(u)) novaKartica(u, true, id); return { action: 'deny' }; });
+  wc.on('page-title-updated', javi);
+  wc.on('page-favicon-updated', (e, ikone) => { k.ikona = ikone[0] || ''; javi(); });
+  wc.on('did-start-loading', () => { k.greska = ''; javi(); });
+  wc.on('did-stop-loading', javi);
+  wc.on('did-navigate', () => { javi(); sacuvajSesiju(); });
+  wc.on('did-navigate-in-page', javi);
+  wc.on('did-fail-load', (e, kod, opis, u, glavni) => {
+    if (!glavni || kod === -3 || !bezbedno(u)) return;
+    k.greska = u; wc.loadFile(OFFLINE, { query: { u, kod: String(kod) } }).catch(() => {});
+  });
+  wc.on('enter-html-full-screen', () => { puniEkran = true; win.setFullScreen(true); view.setBounds(granice()); });
+  wc.on('leave-html-full-screen', () => { puniEkran = false; win.setFullScreen(false); setTimeout(() => view.setBounds(granice()), 50); });
+  wc.on('before-input-event', (e, input) => { if (precica(input)) e.preventDefault(); });
+  wc.on('context-menu', (e, p) => meni(wc, p));
+  wc.on('zoom-changed', (e, smer) => { wc.setZoomFactor(Math.min(3, Math.max(.3, wc.getZoomFactor() + (smer === 'in' ? .1 : -.1)))); javi(); });
+
+  view.setVisible(false);
+  win.contentView.addChildView(view);
+  wc.loadURL(url).catch(() => {});
+  if (aktiviraj) aktivirajKarticu(id);
+  javi(); sacuvajSesiju();
+  return id;
+}
+
+function aktivirajKarticu(id) {
+  const k = kartice.get(id); if (!k) return;
+  for (const x of kartice.values()) x.view.setVisible(x.id === id);
+  aktivna = id; k.view.setBounds(granice());
+  k.view.webContents.focus();
+  javi();
+}
+
+function zatvoriKarticu(id) {
+  const k = kartice.get(id); if (!k) return;
+  const ids = [...kartice.keys()], i = ids.indexOf(id);
+  win.contentView.removeChildView(k.view);
+  k.view.webContents.close();
+  kartice.delete(id);
+  if (!kartice.size) { novaKartica(); return; }
+  if (aktivna === id) aktivirajKarticu(ids[i + 1] ?? ids[i - 1]);
+  javi(); sacuvajSesiju();
+}
+
+const tren = () => kartice.get(aktivna)?.view.webContents;
+function sledeca(smer) { const ids = [...kartice.keys()]; const i = ids.indexOf(aktivna); aktivirajKarticu(ids[(i + smer + ids.length) % ids.length]); }
+
+// ---------- Prečice na tastaturi ----------
+function precica(input) {
+  if (input.type !== 'keyDown') return false;
+  const c = input.control || input.meta, k = input.key.toLowerCase(), wc = tren();
+  if (c && k === 't') { novaKartica(); fokusAdresa(); return true; }
+  if (c && k === 'w') { zatvoriKarticu(aktivna); return true; }
+  if (c && k === 'l' || k === 'f6') { fokusAdresa(); return true; }
+  if (c && k === 'tab') { sledeca(input.shift ? -1 : 1); return true; }
+  if (k === 'f5' || c && k === 'r') { wc?.reload(); return true; }
+  if (input.alt && k === 'arrowleft') { wc?.navigationHistory.goBack(); return true; }
+  if (input.alt && k === 'arrowright') { wc?.navigationHistory.goForward(); return true; }
+  if (input.alt && k === 'home') { wc?.loadURL(pocetna()); return true; }
+  if (c && (k === '+' || k === '=')) { zum(.1); return true; }
+  if (c && k === '-') { zum(-.1); return true; }
+  if (c && k === '0') { wc?.setZoomFactor(1); javi(); return true; }
+  if (k === 'f11') { win.setFullScreen(!win.isFullScreen()); return true; }
+  if (k === 'escape' && wc?.isLoading()) { wc.stop(); return true; }
+  if (c && /^[1-8]$/.test(k)) { const ids = [...kartice.keys()]; if (ids[+k - 1]) aktivirajKarticu(ids[+k - 1]); return true; }
+  if (c && k === '9') { aktivirajKarticu([...kartice.keys()].pop()); return true; }
+  return false;
+}
+function zum(d) { const wc = tren(); if (!wc) return; wc.setZoomFactor(Math.min(3, Math.max(.3, Math.round((wc.getZoomFactor() + d) * 10) / 10))); javi(); }
+function fokusAdresa() { win.webContents.focus(); win.webContents.send('fokus-adresa'); }
+
+// ---------- Meni na desni klik ----------
+function meni(wc, p) {
+  const s = [];
+  if (p.linkURL && bezbedno(p.linkURL)) s.push(
+    { label: 'Otvori link u novoj kartici', click: () => novaKartica(p.linkURL, false) },
+    { label: 'Kopiraj adresu linka', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
+  if (p.mediaType === 'image' && p.srcURL) s.push(
+    { label: 'Otvori sliku u novoj kartici', click: () => novaKartica(p.srcURL, false) },
+    { label: 'Sačuvaj sliku…', click: () => wc.downloadURL(p.srcURL) },
+    { label: 'Kopiraj sliku', click: () => wc.copyImageAt(p.x, p.y) }, { type: 'separator' });
+  if (p.isEditable) s.push({ label: 'Iseci', role: 'cut', enabled: p.editFlags.canCut }, { label: 'Kopiraj', role: 'copy', enabled: p.editFlags.canCopy },
+    { label: 'Nalepi', role: 'paste', enabled: p.editFlags.canPaste }, { label: 'Izaberi sve', role: 'selectAll' }, { type: 'separator' });
+  else if (p.selectionText) {
+    const izbor = p.selectionText.trim().slice(0, 80);
+    s.push({ label: 'Kopiraj', role: 'copy' }, { label: `Traži „${izbor.length > 30 ? izbor.slice(0, 30) + '…' : izbor}“ na Scoutvia`, click: () => novaKartica(uAdresu(izbor), true) });
+    if (IMA_SCOUTVIA) s.push({ label: 'Napravi izveštaj za ovu ideju', click: () => novaKartica(`${URL_APP}/?izvestaj=1&ideja=${encodeURIComponent(p.selectionText.trim().slice(0, 600))}`, true) });
+    s.push({ type: 'separator' });
+  }
+  s.push({ label: 'Nazad', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+    { label: 'Napred', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
+    { label: 'Osveži', click: () => wc.reload() });
+  Menu.buildFromTemplate(s).popup({ window: win });
+}
+
+// ---------- Sesija: otvorene kartice se vraćaju pri sledećem pokretanju ----------
+let sesijaTajmer = null;
+function sacuvajSesiju() {
+  clearTimeout(sesijaTajmer);
+  sesijaTajmer = setTimeout(() => {
+    try {
+      const urls = [...kartice.values()].map(k => k.greska || k.view.webContents.getURL()).filter(u => /^https?:/i.test(u));
+      fs.writeFileSync(SESIJA(), JSON.stringify({ urls, aktivna: [...kartice.keys()].indexOf(aktivna) }));
+    } catch {}
+  }, 400);
+}
+function ucitajSesiju() { try { const s = JSON.parse(fs.readFileSync(SESIJA(), 'utf8')); return Array.isArray(s.urls) ? s : null; } catch { return null; } }
+
+// ---------- PDF izveštaja: Scoutvia stranica traži, program pravi PDF i pita gde da ga sačuva ----------
+const izScoutvia = wc => { try { return IMA_SCOUTVIA && new URL(wc.getURL()).origin === new URL(URL_APP).origin; } catch { return false; } };
+ipcMain.handle('scoutvia-pdf', async (e, ime) => {
+  const wc = e.sender;
+  if (![...kartice.values()].some(k => k.view.webContents === wc) || !izScoutvia(wc)) return { ok: false, greska: 'Nije dozvoljeno' };
+  const naziv = String(ime || 'Izvestaj').replace(/[^\w.\- ]+/g, '_').slice(0, 90) || 'Izvestaj';
+  const pdf = await wc.printToPDF({ printBackground: true, preferCSSPageSize: true, pageSize: 'A4' });
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: 'Sačuvaj izveštaj', defaultPath: path.join(app.getPath('documents'), naziv + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }]
+  });
+  if (canceled || !filePath) return { ok: false, otkazano: true };
+  fs.writeFileSync(filePath, pdf);
+  shell.openPath(filePath);
+  return { ok: true, putanja: filePath };
+});
+
+// ---------- Komande iz trake ----------
+ipcMain.on('ui', (e, cmd, arg) => {
+  if (!win || e.sender !== win.webContents) return;   // samo naša traka sme da šalje komande
+  const wc = tren();
+  switch (cmd) {
+    case 'nova': novaKartica(); fokusAdresa(); break;
+    case 'zatvori': zatvoriKarticu(+arg); break;
+    case 'aktiviraj': aktivirajKarticu(+arg); break;
+    case 'idi': wc?.loadURL(uAdresu(arg)).catch(() => {}); wc?.focus(); break;
+    case 'nazad': wc?.navigationHistory.goBack(); break;
+    case 'napred': wc?.navigationHistory.goForward(); break;
+    case 'osvezi': wc?.isLoading() ? wc.stop() : wc?.reload(); break;
+    case 'pocetna': wc?.loadURL(pocetna()).catch(() => {}); break;
+    case 'zum': arg === 0 ? (wc?.setZoomFactor(1), javi()) : zum(+arg > 0 ? .1 : -.1); break;
+    case 'premesti': {   // prevlačenje kartica: arg = [id, naMestoId]
+      const [id, na] = arg || []; if (!kartice.has(id) || !kartice.has(na) || id === na) break;
+      const ids = [...kartice.keys()].filter(x => x !== id); ids.splice(ids.indexOf(na) + ([...kartice.keys()].indexOf(id) < [...kartice.keys()].indexOf(na) ? 1 : 0), 0, id);
+      const kopija = new Map(kartice); kartice.clear(); for (const x of ids) kartice.set(x, kopija.get(x)); javi(); sacuvajSesiju(); break;
+    }
+    case 'precica': precica(arg || {}); break;
+    case 'izvestaj': novaKartica(IMA_SCOUTVIA ? URL_APP + '/?izvestaj=1' : pocetna()); break;
+  }
+});
+
+function napravi() {
+  win = new BrowserWindow({
+    width: 1320, height: 880, minWidth: 520, minHeight: 420,
+    title: 'Scoutvia', icon: path.join(__dirname, 'build', 'icon.png'), backgroundColor: '#0b2a5b',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#0b2a5b', symbolColor: '#ffffff', height: 40 },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true }
+  });
+  Menu.setApplicationMenu(null);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.loadFile(path.join(__dirname, 'ui.html'));
+  win.on('resize', () => tren() && kartice.get(aktivna).view.setBounds(granice()));
+  win.on('leave-full-screen', () => { if (puniEkran) { puniEkran = false; tren()?.exitFullscreen?.(); } kartice.get(aktivna)?.view.setBounds(granice()); });
+  win.on('close', () => { clearTimeout(sesijaTajmer); try { const urls = [...kartice.values()].map(k => k.greska || k.view.webContents.getURL()).filter(u => /^https?:/i.test(u)); fs.writeFileSync(SESIJA(), JSON.stringify({ urls, aktivna: [...kartice.keys()].indexOf(aktivna) })); } catch {} });
+
+  // Dozvole sajtovima: samo bezopasne (ceo ekran za video, kopiranje); kamera, lokacija i ostalo su odbijeni
+  const dozvoljeno = ['fullscreen', 'clipboard-sanitized-write', 'pointerLock'];
+  session.defaultSession.setPermissionRequestHandler((wc, dozvola, odgovor) => odgovor(dozvoljeno.includes(dozvola)));
+
+  win.webContents.once('did-finish-load', () => {
+    const s = ucitajSesiju();
+    const pocetak = process.argv.slice(1).find(a => /^https?:\/\//i.test(a));
+    if (s?.urls.length) { s.urls.forEach((u, i) => novaKartica(u, false)); aktivirajKarticu([...kartice.keys()][Math.min(Math.max(0, s.aktivna), kartice.size - 1)]); }
+    if (pocetak) novaKartica(pocetak); else if (!kartice.size) novaKartica();
+  });
+}
+
+app.on('second-instance', (e, argv) => {
+  if (!win) return; if (win.isMinimized()) win.restore(); win.focus();
+  const u = argv.find(a => /^https?:\/\//i.test(a)); if (u) novaKartica(u);
+});
+app.whenReady().then(napravi);
+app.on('window-all-closed', () => app.quit());
+app.on('web-contents-created', (e, wc) => wc.on('will-attach-webview', ev => ev.preventDefault()));

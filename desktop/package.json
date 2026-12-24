@@ -1,0 +1,45 @@
+{
+  "name": "scoutvia-desktop",
+  "productName": "Scoutvia",
+  "version": "1.0.0",
+  "description": "Scoutvia – pregledač za biznis (program za računar)",
+  "author": "Scoutvia",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "rs.scoutvia.desktop",
+    "productName": "Scoutvia",
+    "files": [
+      "main.js",
+      "preload.js",
+      "tab-preload.js",
+      "ui.html",
+      "config.json",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Scoutvia",
+      "artifactName": "Scoutvia-Setup-${version}.exe"
+    }
+  }
+}

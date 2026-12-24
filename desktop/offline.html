@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="sr"><head><meta charset="utf-8"><title>Nema veze</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f6fb;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:#0b2a5b;text-align:center;padding:20px;box-sizing:border-box}
+.k{background:#fff;border-radius:22px;padding:32px 28px;max-width:460px;box-shadow:0 2px 6px rgba(11,42,91,.08),0 16px 36px rgba(11,42,91,.12)}
+img{width:64px;height:64px}
+h1{margin:10px 0 6px;font-size:22px}
+p{margin:0;color:#5a6570}
+.u{margin-top:10px;font-size:13px;color:#8a95a3;word-break:break-all}
+button{margin-top:18px;min-height:44px;padding:0 24px;border:0;border-radius:12px;background:linear-gradient(135deg,#0b2a5b,#1d56b8);color:#fff;font-weight:700;font-size:16px;cursor:pointer}</style></head>
+<body><div class="k"><img src="build/icon.png" alt=""><h1 id="h">Nema veze sa internetom</h1><p id="t">Proveri internet i pokušaj ponovo.</p><p class="u" id="u"></p>
+<button id="b">Pokušaj ponovo</button></div>
+<script>
+const q=new URLSearchParams(location.search),u=q.get('u')||'',kod=+q.get('kod');
+if(q.get('greska')==='adresa'){document.getElementById('h').textContent='Scoutvia nije podešena';document.getElementById('t').textContent='Program nema adresu tvoje Scoutvia. Upiši je u GitHub promenljivu SCOUTVIA_URL i napravi program ponovo. Do tada u traku za adresu možeš da upišeš bilo koji sajt.';document.getElementById('b').hidden=true}
+else if(kod===-105||kod===-137){document.getElementById('h').textContent='Sajt nije pronađen';document.getElementById('t').textContent='Proveri da li je adresa dobro napisana.'}
+else if(kod&&kod!==-106&&kod!==-21){document.getElementById('h').textContent='Stranica ne može da se otvori';document.getElementById('t').textContent='Sajt trenutno ne odgovara. Pokušaj ponovo malo kasnije.'}
+document.getElementById('u').textContent=u;
+document.getElementById('b').onclick=()=>{if(/^https?:\/\//.test(u))location.href=u;else history.back()};
+</script></body></html>
