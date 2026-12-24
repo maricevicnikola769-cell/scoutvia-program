@@ -1,0 +1,68 @@
+name: Windows program
+
+# Pravi Scoutvia instalaciju za Windows (Scoutvia-Setup-x.y.z.exe).
+# Pokreće se sam kad promeniš nešto u folderu desktop, ili ručno: Actions → Windows program → Run workflow.
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      SCOUTVIA_URL: ${{ vars.SCOUTVIA_URL }}
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - name: Preuzmi kod
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Upiši adresu tvoje Scoutvia (ako je zadata u GitHub promenljivoj SCOUTVIA_URL)
+        if: env.SCOUTVIA_URL != ''
+        shell: pwsh
+        run: '@{ url = $env:SCOUTVIA_URL } | ConvertTo-Json | Set-Content -Encoding utf8 config.json'
+
+      - name: Proveri adresu
+        shell: pwsh
+        run: |
+          $u = (Get-Content config.json | ConvertFrom-Json).url
+          if ($u -match 'UPISI-ID-PROJEKTA') { Write-Error "Upiši adresu: GitHub → Settings → Secrets and variables → Actions → Variables → SCOUTVIA_URL (npr. https://moj-projekat.web.app)"; exit 1 }
+          Write-Host "Adresa: $u"
+
+      - name: Instaliraj alate
+        run: npm install --no-audit --no-fund
+
+      - name: Upiši verziju
+        run: npm version ${{ env.VERSION }} --no-git-tag-version --allow-same-version
+
+      - name: Napravi instalaciju
+        run: npm run dist
+
+      - name: Sačuvaj instalaciju (Actions → poslednje pokretanje → Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Scoutvia-Windows-${{ env.VERSION }}
+          path: desktop/dist/*.exe
+
+      - name: Objavi kao Release (Code → Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v${{ env.VERSION }}
+          name: Scoutvia za Windows ${{ env.VERSION }}
+          files: desktop/dist/*.exe
+          body: |
+            Preuzmi Scoutvia-Setup-${{ env.VERSION }}.exe i pokreni ga.
+            Ako Windows prikaže „Windows protected your PC“: klikni „More info“ → „Run anyway“ (program nije digitalno potpisan).
