@@ -187,6 +187,7 @@ function meni(wc, p) {
     if (IMA_SCOUTVIA) s.push({ label: 'Napravi izveštaj za ovu ideju', click: () => novaKartica(`${URL_APP}/?izvestaj=1&ideja=${encodeURIComponent(p.selectionText.trim().slice(0, 600))}`, true) });
     s.push({ type: 'separator' });
   }
+  if (IMA_SCOUTVIA && /^https?:/i.test(wc.getURL()) && !izScoutvia(wc)) s.push({ label: '🔍 Analiziraj ovu stranu (Scoutvia AI)', click: () => analiziraj(wc) });
   s.push({ label: 'Prevedi stranu', submenu: prevodMeni(wc) }, { type: 'separator' });
   s.push({ label: 'Nazad', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
     { label: 'Napred', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
@@ -223,6 +224,20 @@ ipcMain.handle('scoutvia-pdf', async (e, ime) => {
   return { ok: true, putanja: filePath };
 });
 
+// ---------- Analiziraj ovu stranu: tekst strane ide Scoutvia AI-ju, analiza se otvara u novoj kartici ----------
+async function analiziraj(wc) {
+  if (!wc || !IMA_SCOUTVIA) return;
+  const u = originalAdresa(wc.getURL());
+  if (!/^https?:/i.test(u) || izScoutvia(wc)) { dialog.showMessageBox(win, { type: 'info', message: 'Otvori neki sajt (npr. konkurenta), pa klikni „Analiziraj“.' }); return; }
+  let tekst = '';
+  try { tekst = String(await wc.executeJavaScript('(document.title + "\\n" + (document.body ? document.body.innerText : "")).slice(0, 20000)', true) || ''); } catch {}
+  const id = novaKartica(URL_APP + '/analiza.html?t=1&url=' + encodeURIComponent(u));
+  const nwc = kartice.get(id)?.view.webContents; if (!nwc) return;
+  nwc.once('did-finish-load', () => {
+    if (izScoutvia(nwc)) nwc.executeJavaScript(`window.__scoutviaTekst=${JSON.stringify(tekst)};window.dispatchEvent(new Event('scoutvia-tekst'))`).catch(() => {});
+  });
+}
+
 // ---------- Komande iz trake ----------
 ipcMain.on('ui', (e, cmd, arg) => {
   if (!win || e.sender !== win.webContents) return;   // samo naša traka sme da šalje komande
@@ -244,6 +259,7 @@ ipcMain.on('ui', (e, cmd, arg) => {
     }
     case 'precica': precica(arg || {}); break;
     case 'izvestaj': novaKartica(IMA_SCOUTVIA ? URL_APP + '/?izvestaj=1' : pocetna()); break;
+    case 'analiziraj': analiziraj(wc); break;
     case 'prevedi': { const [x, y] = Array.isArray(arg) ? arg : [undefined, undefined]; Menu.buildFromTemplate(prevodMeni(wc)).popup({ window: win, x, y }); break; }
   }
 });
