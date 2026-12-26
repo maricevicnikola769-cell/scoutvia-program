@@ -11,7 +11,7 @@
     "dist": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
-    "electron": "^45.7.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
   "build": {
@@ -25,7 +25,11 @@
       "latinica.js",
       "config.json",
       "offline.html",
-      "build/icon.png"
+      "build/icon.png",
+      "istorija.html",
+      "citanje.js",
+      "tamno.css",
+      "reklame.txt"
     ],
     "directories": {
       "output": "dist"

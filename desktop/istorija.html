@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="sr"><head><meta charset="utf-8"><title>Istorija</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' https:">
+<style>
+:root{--navy:#0b2a5b;--blue:#1677ff;--mute:#5a6570;--line:#e3e7eb}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fb;color:#101418;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+.v{max-width:860px;margin:0 auto;padding:24px 20px 50px}
+h1{font-size:24px;margin:0 0 14px;color:var(--navy)}
+.alat{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.alat input{flex:1 1 260px;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:0 14px;font:inherit}
+.alat button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-weight:600;cursor:pointer;color:#8a1f16}
+h2{font-size:14px;color:var(--mute);margin:20px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+ul{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+li{display:flex;align-items:center;gap:12px;padding:8px 6px 8px 14px;border-top:1px solid var(--line)}
+li:first-child{border-top:0}
+li time{flex:none;width:44px;color:var(--mute);font-size:13px}
+li img{width:18px;height:18px;flex:none}
+li a{flex:1;min-width:0;color:inherit;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+li a span{color:var(--mute);margin-left:8px;font-size:13px}
+li a:hover b{color:var(--blue);text-decoration:underline}
+li button{flex:none;width:36px;height:36px;border:0;background:none;border-radius:8px;cursor:pointer;color:var(--mute);font-size:18px}
+li button:hover{background:#f1f4f8}
+.prazno{text-align:center;color:var(--mute);padding:40px}
+</style></head>
+<body><div class="v">
+<h1>🕘 Istorija</h1>
+<div class="alat"><input id="q" placeholder="Pretraži istoriju" autofocus><button id="sve">Obriši celu istoriju</button></div>
+<div id="l"><p class="prazno">Učitavam…</p></div>
+<p style="color:var(--mute);font-size:13px;margin-top:16px">Istorija se čuva samo na ovom računaru. Privatne kartice se ne pamte.</p>
+</div>
+<script>
+const $ = id => document.getElementById(id), A = window.ScoutviaIstorija;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+let sve = [];
+function dan(t) {
+  const d = new Date(t), danas = new Date(); danas.setHours(0, 0, 0, 0);
+  const razlika = Math.round((danas - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  return razlika === 0 ? 'Danas' : razlika === 1 ? 'Juče' : d.toLocaleDateString('sr-Latn-RS', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+function prikazi() {
+  const q = $('q').value.trim().toLowerCase();
+  const l = sve.filter(x => /^https?:/i.test(x.url) && (!q || (x.naslov + ' ' + x.url).toLowerCase().includes(q))).slice(0, 600);
+  if (!l.length) { $('l').innerHTML = `<p class="prazno">${sve.length ? 'Nema rezultata.' : 'Istorija je prazna.'}</p>`; return; }
+  let html = '', tren = '';
+  for (const x of l) {
+    const d = dan(x.vreme);
+    if (d !== tren) { html += (tren ? '</ul>' : '') + `<h2>${esc(d)}</h2><ul>`; tren = d; }
+    const t = new Date(x.vreme).toLocaleTimeString('sr-Latn-RS', { hour: '2-digit', minute: '2-digit' });
+    html += `<li><time>${t}</time><img src="https://www.google.com/s2/favicons?sz=32&domain=${encodeURIComponent(host(x.url))}" alt=""><a href="${esc(x.url)}"><b>${esc(x.naslov || host(x.url))}</b><span>${esc(host(x.url))}</span></a><button data-u="${esc(x.url)}" title="Ukloni iz istorije" aria-label="Ukloni">×</button></li>`;
+  }
+  $('l').innerHTML = html + '</ul>';
+}
+(async () => {
+  if (!A) { $('l').innerHTML = '<p class="prazno">Istorija se otvara iz menija ☰ u programu Scoutvia.</p>'; return; }
+  sve = await A.lista() || []; prikazi();
+})();
+$('q').oninput = prikazi;
+$('l').onclick = async e => { const b = e.target.closest('button[data-u]'); if (b) { sve = await A.obrisi(b.dataset.u) || []; prikazi(); } };
+$('sve').onclick = async () => { if ($('sve').dataset.potvrdi) { sve = await A.obrisiSve() || []; prikazi(); $('sve').textContent = 'Obriši celu istoriju'; delete $('sve').dataset.potvrdi; }
+  else { $('sve').textContent = 'Klikni ponovo da potvrdiš'; $('sve').dataset.potvrdi = 1; setTimeout(() => { $('sve').textContent = 'Obriši celu istoriju'; delete $('sve').dataset.potvrdi; }, 4000); } };
+</script></body></html>
