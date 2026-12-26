@@ -1,0 +1,17 @@
+{
+  "name": "scoutvia-mobile",
+  "version": "1.0.0",
+  "description": "Scoutvia – aplikacija za Android telefon i tablet",
+  "private": true,
+  "scripts": {
+    "sync": "cap sync android",
+    "android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/core": "^8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2"
+  }
+}

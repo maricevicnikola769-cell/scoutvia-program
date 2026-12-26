@@ -1,0 +1,58 @@
+name: Scoutvia Pregledac
+
+on:
+  push:
+    branches: [proba-android]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pregledac-mobile
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Instaliraj Capacitor
+        run: npm ci
+      - name: Pripremi Android projekat
+        run: npx cap sync android
+      - name: Probni jednokratni ključ (samo za proveru)
+        run: |
+          keytool -genkeypair -keystore /tmp/p.jks -alias scoutvia -keyalg RSA -keysize 2048 -validity 100 -storepass probna123 -keypass probna123 -dname "CN=Scoutvia Proba" >/dev/null 2>&1
+          echo "PROBNI=probna123:$(base64 -w0 /tmp/p.jks)" >> "$GITHUB_ENV"
+      - name: Stalni potpis (iz GitHub tajne SCOUTVIA_KLJUC)
+        env:
+          KLJUC: ${{ env.PROBNI }}
+        run: |
+          if [ -n "$KLJUC" ]; then
+            LOZ="${KLJUC%%:*}"
+            echo "::add-mask::$LOZ"
+            echo "SCOUTVIA_LOZINKA=$LOZ" >> "$GITHUB_ENV"
+            printf '%s' "${KLJUC#*:}" | tr -d '\r\n ' | base64 -d > android/app/scoutvia.jks
+            echo "Stalni potpis je spreman."
+          else
+            echo "::warning::Nema tajne SCOUTVIA_KLJUC: aplikacija se potpisuje privremenim ključem (pre instalacije obriši staru)."
+          fi
+      - name: Napravi APK
+        working-directory: pregledac-mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -PversionCode=$VERSION_CODE -PversionName=$VERSION_NAME
+      - name: Pripremi scoutvia-pregledac.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ../scoutvia-pregledac.apk
+      - name: Proveri potpis
+        run: keytool -printcert -jarfile ../scoutvia-pregledac.apk | head -5

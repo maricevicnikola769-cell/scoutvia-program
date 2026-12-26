@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Scoutvia Pregledač</string>
+    <string name="title_activity_main">Scoutvia Pregledač</string>
+    <string name="package_name">rs.scoutvia.pregledac</string>
+    <string name="custom_url_scheme">rs.scoutvia.pregledac</string>
+</resources>

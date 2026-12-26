@@ -1,0 +1,13 @@
+{
+  "appId": "rs.scoutvia.pregledac",
+  "appName": "Scoutvia Pregledač",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#eef3fa"
+  },
+  "server": {
+    "url": "https://scoutvia-b9661.web.app",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  }
+}
