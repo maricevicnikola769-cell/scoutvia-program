@@ -74,6 +74,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
     <input id="adr" spellcheck="false" placeholder="Pretraži na Scoutvia ili upiši adresu sajta" aria-label="Adresa i pretraga">
     <button type="button" class="zum" id="zum" hidden title="Vrati na 100% (Ctrl+0)"></button>
   </form>
+  <button class="iz" id="prev" title="Prevedi ovu stranu (srpski, engleski, nemački)">🌐 <span>Prevedi</span></button>
   <button class="iz" id="iz" title="Napravi izveštaj o biznis ideji za kupca">📄 <span>Izveštaj</span></button>
   <button class="sv" id="sv" title="Otvori Scoutvia u novoj kartici"><img src="build/icon.png" alt=""><span>Scoutvia</span></button>
 </div>
@@ -122,6 +123,7 @@ $('kuca').onclick = () => P.posalji('pocetna');
 $('zum').onclick = () => P.posalji('zum', 0);
 $('sv').onclick = () => P.posalji('nova');
 $('iz').onclick = () => P.posalji('izvestaj');
+$('prev').onclick = () => { const r = $('prev').getBoundingClientRect(); P.posalji('prevedi', [Math.round(r.left), Math.round(r.bottom)]); };
 $('af').addEventListener('submit', e => { e.preventDefault(); const v = $('adr').value.trim(); if (v) { P.posalji('idi', v); $('adr').blur(); } });
 $('adr').addEventListener('focus', () => setTimeout(() => $('adr').select(), 0));
 $('adr').addEventListener('keydown', e => { if (e.key === 'Escape') { $('adr').blur(); crtaj(); } });

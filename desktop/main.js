@@ -4,6 +4,32 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, Menu, clipboard, session, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+// ---------- Prevod strane (Google prevodilac) ----------
+const LATINICA = (() => { try { return fs.readFileSync(path.join(__dirname, 'latinica.js'), 'utf8'); } catch { return ''; } })();
+const latinica = new Set();   // kartice prevedene na srpski latinicu
+const jePrevod = u => { try { return new URL(u).hostname.endsWith('.translate.goog'); } catch { return false; } };
+function originalAdresa(u) {
+  try {
+    const x = new URL(u); if (!x.hostname.endsWith('.translate.goog')) return u;
+    x.hostname = x.hostname.slice(0, -'.translate.goog'.length).replace(/--/g, '~~').replace(/-/g, '.').replace(/~~/g, '-');
+    for (const k of [...x.searchParams.keys()]) if (k.startsWith('_x_tr_')) x.searchParams.delete(k);
+    return x.href;
+  } catch { return u; }
+}
+function prevodMeni(wc) {
+  if (!wc) return [];
+  const izvor = originalAdresa(wc.getURL()), moze = /^https?:/.test(izvor) && !izvor.startsWith('file:');
+  const idi = (tl, lat) => { if (lat) latinica.add(wc.id); else latinica.delete(wc.id);
+    wc.loadURL('https://translate.google.com/translate?' + new URLSearchParams({ sl: 'auto', tl, hl: 'sr', u: izvor })).catch(() => {}); };
+  const l = [
+    { label: 'Srpski (latinica)', enabled: moze, click: () => idi('sr', true) },
+    { label: 'Srpski (ćirilica)', enabled: moze, click: () => idi('sr', false) },
+    { label: 'Engleski', enabled: moze, click: () => idi('en', false) },
+    { label: 'Nemački', enabled: moze, click: () => idi('de', false) }
+  ];
+  if (jePrevod(wc.getURL())) l.push({ type: 'separator' }, { label: 'Prikaži original', click: () => { latinica.delete(wc.id); wc.loadURL(izvor).catch(() => {}); } });
+  return l;
+}
 
 const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
 const URL_APP = String(cfg.url || '').replace(/\/+$/, '');
@@ -85,6 +111,8 @@ function novaKartica(url = pocetna(), aktiviraj = true, posle = aktivna) {
   wc.on('leave-html-full-screen', () => { puniEkran = false; win.setFullScreen(false); setTimeout(() => view.setBounds(granice()), 50); });
   wc.on('before-input-event', (e, input) => { if (precica(input)) e.preventDefault(); });
   wc.on('context-menu', (e, p) => meni(wc, p));
+  // Prevod na srpski latinicu: Google prevodi na ćirilicu, pa je pretvaramo u latinicu
+  wc.on('did-finish-load', () => { if (!jePrevod(wc.getURL())) latinica.delete(wc.id); else if (latinica.has(wc.id)) wc.executeJavaScript(LATINICA).catch(() => {}); });
   wc.on('zoom-changed', (e, smer) => { wc.setZoomFactor(Math.min(3, Math.max(.3, wc.getZoomFactor() + (smer === 'in' ? .1 : -.1)))); javi(); });
 
   view.setVisible(false);
@@ -159,6 +187,7 @@ function meni(wc, p) {
     if (IMA_SCOUTVIA) s.push({ label: 'Napravi izveštaj za ovu ideju', click: () => novaKartica(`${URL_APP}/?izvestaj=1&ideja=${encodeURIComponent(p.selectionText.trim().slice(0, 600))}`, true) });
     s.push({ type: 'separator' });
   }
+  s.push({ label: 'Prevedi stranu', submenu: prevodMeni(wc) }, { type: 'separator' });
   s.push({ label: 'Nazad', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
     { label: 'Napred', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
     { label: 'Osveži', click: () => wc.reload() });
@@ -215,6 +244,7 @@ ipcMain.on('ui', (e, cmd, arg) => {
     }
     case 'precica': precica(arg || {}); break;
     case 'izvestaj': novaKartica(IMA_SCOUTVIA ? URL_APP + '/?izvestaj=1' : pocetna()); break;
+    case 'prevedi': { const [x, y] = Array.isArray(arg) ? arg : [undefined, undefined]; Menu.buildFromTemplate(prevodMeni(wc)).popup({ window: win, x, y }); break; }
   }
 });
 

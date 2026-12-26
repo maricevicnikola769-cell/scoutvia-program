@@ -22,6 +22,7 @@
       "preload.js",
       "tab-preload.js",
       "ui.html",
+      "latinica.js",
       "config.json",
       "offline.html",
       "build/icon.png"
