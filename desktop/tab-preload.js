@@ -3,7 +3,8 @@
 // Strani istorije (lokalni fajl istorija.html) daje čitanje i brisanje istorije; ostali sajtovi dobijaju odbijenicu.
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('ScoutviaRacunar', {
-  pdf: ime => ipcRenderer.invoke('scoutvia-pdf', String(ime || ''))
+  pdf: ime => ipcRenderer.invoke('scoutvia-pdf', String(ime || '')),
+  traziIProcitaj: (upit, n) => ipcRenderer.invoke('scoutvia-trazi', String(upit || ''), Number(n) || 5)
 });
 if (location.protocol === 'file:' && location.pathname.endsWith('/istorija.html')) {
   contextBridge.exposeInMainWorld('ScoutviaIstorija', {
