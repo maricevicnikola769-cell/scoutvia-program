@@ -335,6 +335,7 @@ function glavniMeni(wc) {
     { label: '🔍 Analiziraj ovu stranu', enabled: sajt, click: () => analiziraj(wc) },
     { label: '☆ Dodaj u omiljene', accelerator: 'Ctrl+D', enabled: sajt, click: () => omiljeniDodaj(wc) },
     { label: '⭐ Omiljeni sajtovi', enabled: IMA_SCOUTVIA, click: () => novaKartica(URL_APP + '/omiljeni.html') },
+    { label: '📁 Sačuvani projekti', enabled: IMA_SCOUTVIA, click: () => novaKartica(URL_APP + '/projekti.html') },
     { label: '📲 Pošalji na telefon', enabled: sajt, click: () => posaljiNaTelefon(wc) },
     { label: '🕘 Istorija', accelerator: 'Ctrl+H', click: otvoriIstoriju },
     { type: 'separator' },
