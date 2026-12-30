@@ -318,6 +318,18 @@ async function procitajUPozadini(url) {
     return tekst.length > 80 ? { url: w.webContents.getURL() || url, naslov, tekst } : null;
   } catch { return null; } finally { if (!w.isDestroyed()) w.destroy(); }
 }
+// Nađeni sajt se otvara u novoj kartici (vidiš šta je program našao); tekst se čita iz te kartice
+async function procitajUKartici(url, posle) {
+  const id = novaKartica(url, false, posle);
+  const wc = kartice.get(id)?.view.webContents; if (!wc) return null;
+  try {
+    for (let i = 0; i < 30 && !wc.isDestroyed(); i++) { await spavaj(500); if (!wc.isLoading() && i > 2) break; }   // do 15 s
+    await spavaj(1200);
+    if (wc.isDestroyed()) return null;
+    const tekst = String(await Promise.race([wc.executeJavaScript(CITAJ_STRANU, true), spavaj(4000).then(() => '')]) || '');
+    return tekst.length > 80 ? { url: originalAdresa(wc.getURL()) || url, naslov: wc.getTitle() || '', tekst, kartica: id } : null;
+  } catch { return null; }
+}
 let traziRadi = false;
 ipcMain.handle('scoutvia-trazi', async (e, upit, n) => {
   const wc = e.sender, izvor = [...kartice.values()].find(k => k.view.webContents === wc);
@@ -342,7 +354,7 @@ ipcMain.handle('scoutvia-trazi', async (e, upit, n) => {
     }
     if (!g || g.isDestroyed()) return { ok: false, greska: 'Kartica sa pretragom je zatvorena.' };
     if (!rez.length) return { ok: false, google: false, greska: 'Na Google strani nisam našao rezultate' + (st ? ` (strana: „${String(st.naslov).slice(0, 60)}“, linkova: ${st.linkova}${st.robot ? ', traži „Nisam robot“' : ''}${st.kolacici ? ', pita za kolačiće' : ''})` : '') + '.' };
-    const strane = (await Promise.all(rez.slice(0, n).map(r => procitajUPozadini(r.url).then(x => x && { ...x, naslov: r.naslov || x.naslov, opis: r.opis }))))
+    const strane = (await Promise.all(rez.slice(0, n).map(r => procitajUKartici(r.url, id).then(x => x && { ...x, naslov: r.naslov || x.naslov, opis: r.opis }))))
       .filter(Boolean);
     if (kartice.has(izvor.id)) aktivirajKarticu(izvor.id);   // nazad na Scoutvia; kartica sa Google pretragom ostaje otvorena
     return { ok: true, upit, rezultati: rez.slice(0, 10), strane };
