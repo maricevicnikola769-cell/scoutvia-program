@@ -331,7 +331,7 @@ async function procitajUKartici(url, posle) {
   } catch { return null; }
 }
 let traziRadi = false;
-ipcMain.handle('scoutvia-trazi', async (e, upit, n) => {
+ipcMain.handle('scoutvia-trazi', async (e, upit, n, jezik) => {
   const wc = e.sender, izvor = [...kartice.values()].find(k => k.view.webContents === wc);
   if (!izvor || !izScoutvia(wc)) return { ok: false, greska: 'Nije dozvoljeno' };
   upit = String(upit || '').trim().slice(0, 200); n = Math.max(1, Math.min(8, Number(n) || 5));
@@ -339,7 +339,8 @@ ipcMain.handle('scoutvia-trazi', async (e, upit, n) => {
   if (traziRadi) return { ok: false, greska: 'Već tražim nešto drugo. Sačekaj da završi.' };
   traziRadi = true;
   try {
-    const id = novaKartica('https://www.google.com/search?hl=sr&num=10&q=' + encodeURIComponent(upit), true, izvor.id);
+    const jz = /^(sr|en|de|nl|fr|it|es|ru|hu|ro)$/.test(String(jezik)) ? jezik : 'sr';
+    const id = novaKartica('https://www.google.com/search?hl=' + jz + (jz !== 'sr' ? '&lr=lang_' + jz : '') + '&num=10&q=' + encodeURIComponent(upit), true, izvor.id);
     const g = kartice.get(id)?.view.webContents;
     let rez = [], st = null;
     for (let i = 0; i < 180 && g && !g.isDestroyed(); i++) {   // do 3 minuta: korisnik može da reši „Nisam robot“ ili kolačiće
