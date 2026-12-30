@@ -283,18 +283,28 @@ ipcMain.handle('scoutvia-pdf', async (e, ime) => {
 const spavaj = ms => new Promise(r => setTimeout(r, ms));
 const IZVUCI_REZULTATE = `(() => {
   const iz = h => { try { const u = new URL(h, location.href); if (/(^|\\.)google\\./.test(u.hostname) && u.pathname === '/url') return u.searchParams.get('q') || u.searchParams.get('url') || ''; return u.href; } catch { return ''; } };
+  const los = h => /(^|\\.)(google|youtube|gstatic|googleusercontent|googleadservices|doubleclick|blogger|schema)\\./.test(h) || /^(accounts|support|policies|maps)\\./.test(h);
   const vid = new Set(), out = [];
-  for (const h3 of document.querySelectorAll('a h3')) {
-    const a = h3.closest('a'), url = iz(a.getAttribute('href') || '');
+  const koren = document.querySelector('#rso') || document.querySelector('#search') || document.querySelector('#center_col') || document.querySelector('#main') || document.body;
+  // prvo pravi rezultati (naslov u h3), pa svi ostali spoljni linkovi sa tekstom
+  const linkovi = [...koren.querySelectorAll('a[href] h3, a[href] [role=heading]')].map(h => h.closest('a')).concat([...koren.querySelectorAll('a[href]')]);
+  for (const a of linkovi) {
+    const url = iz(a.getAttribute('href') || '');
     if (!/^https?:/.test(url)) continue;
     let host = ''; try { host = new URL(url).hostname; } catch { continue; }
-    if (/(^|\\.)(google|youtube|gstatic)\\./.test(host) || vid.has(host)) continue;
+    if (los(host) || vid.has(host)) continue;
+    const h = a.querySelector('h3, [role=heading]'), naslov = ((h && h.innerText) || a.innerText || '').trim().split('\\n')[0];
+    if (naslov.length < 6) continue;
     vid.add(host);
-    const box = a.closest('div.MjjYud, div.g, div[data-hveid]');
-    out.push({ url, naslov: h3.innerText.trim(), opis: box ? box.innerText.replace(h3.innerText, '').trim().slice(0, 300) : '' });
+    const box = a.closest('div.MjjYud, div.g, div[data-hveid], div[data-sokoban-container]');
+    out.push({ url, naslov: naslov.slice(0, 200), opis: box ? box.innerText.replace(naslov, '').trim().slice(0, 300) : '' });
+    if (out.length >= 10) break;
   }
   return out;
 })()`;
+const STANJE_GOOGLE = `(() => ({ naslov: document.title, linkova: document.querySelectorAll('a[href]').length,
+  robot: !!document.querySelector('#captcha-form, iframe[src*="recaptcha"], form[action*="sorry"]') || /unusual traffic|neuobičajen|nisam robot|not a robot/i.test(document.body ? document.body.innerText.slice(0, 3000) : ''),
+  kolacici: !!document.querySelector('form[action*="consent"], #L2AGLb, button[aria-label*="Prihvati"], button[aria-label*="Accept"]') }))()`;
 const CITAJ_STRANU = '(document.title + "\\n" + (document.body ? document.body.innerText : "")).replace(/\\n{3,}/g, "\\n\\n").slice(0, 6000)';
 async function procitajUPozadini(url) {
   const w = new BrowserWindow({ show: false, width: 1280, height: 900, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'persist:scoutvia-citanje', images: false } });
@@ -319,18 +329,19 @@ ipcMain.handle('scoutvia-trazi', async (e, upit, n) => {
   try {
     const id = novaKartica('https://www.google.com/search?hl=sr&num=10&q=' + encodeURIComponent(upit), true, izvor.id);
     const g = kartice.get(id)?.view.webContents;
-    let rez = [];
+    let rez = [], st = null;
     for (let i = 0; i < 180 && g && !g.isDestroyed(); i++) {   // do 3 minuta: korisnik može da reši „Nisam robot“ ili kolačiće
       await spavaj(1000);
-      if (g.isLoading()) continue;
       const u = g.getURL();
       if (/\/sorry\/|consent\.|captcha/i.test(u)) continue;
+      st = await g.executeJavaScript(STANJE_GOOGLE, true).catch(() => null);
+      if (st && (st.robot || st.kolacici)) continue;
       rez = await g.executeJavaScript(IZVUCI_REZULTATE, true).catch(() => []);
       if (rez.length) break;
-      if (i > 20 && !/(^|\.)google\./.test((() => { try { return new URL(u).hostname; } catch { return ''; } })())) break;
+      if (i > 25) break;                                          // strana je tu, ali bez rezultata
     }
     if (!g || g.isDestroyed()) return { ok: false, greska: 'Kartica sa pretragom je zatvorena.' };
-    if (!rez.length) return { ok: false, greska: 'Nisam našao rezultate na Google-u. Ako traži „Nisam robot“, reši ga pa probaj ponovo.' };
+    if (!rez.length) return { ok: false, google: false, greska: 'Na Google strani nisam našao rezultate' + (st ? ` (strana: „${String(st.naslov).slice(0, 60)}“, linkova: ${st.linkova}${st.robot ? ', traži „Nisam robot“' : ''}${st.kolacici ? ', pita za kolačiće' : ''})` : '') + '.' };
     const strane = (await Promise.all(rez.slice(0, n).map(r => procitajUPozadini(r.url).then(x => x && { ...x, naslov: r.naslov || x.naslov, opis: r.opis }))))
       .filter(Boolean);
     if (kartice.has(izvor.id)) aktivirajKarticu(izvor.id);   // nazad na Scoutvia; kartica sa Google pretragom ostaje otvorena
