@@ -331,7 +331,7 @@ async function procitajUKartici(url, posle) {
   } catch { return null; }
 }
 let traziRadi = false;
-ipcMain.handle('scoutvia-trazi', async (e, upit, n, jezik) => {
+ipcMain.handle('scoutvia-trazi', async (e, upit, n, jezik, zatvori) => {
   const wc = e.sender, izvor = [...kartice.values()].find(k => k.view.webContents === wc);
   if (!izvor || !izScoutvia(wc)) return { ok: false, greska: 'Nije dozvoljeno' };
   upit = String(upit || '').trim().slice(0, 200); n = Math.max(1, Math.min(8, Number(n) || 5));
@@ -357,7 +357,8 @@ ipcMain.handle('scoutvia-trazi', async (e, upit, n, jezik) => {
     if (!rez.length) return { ok: false, google: false, greska: 'Na Google strani nisam našao rezultate' + (st ? ` (strana: „${String(st.naslov).slice(0, 60)}“, linkova: ${st.linkova}${st.robot ? ', traži „Nisam robot“' : ''}${st.kolacici ? ', pita za kolačiće' : ''})` : '') + '.' };
     const strane = (await Promise.all(rez.slice(0, n).map(r => procitajUKartici(r.url, id).then(x => x && { ...x, naslov: r.naslov || x.naslov, opis: r.opis }))))
       .filter(Boolean);
-    if (kartice.has(izvor.id)) aktivirajKarticu(izvor.id);   // nazad na Scoutvia; kartica sa Google pretragom ostaje otvorena
+    if (kartice.has(izvor.id)) aktivirajKarticu(izvor.id);   // nazad na Scoutvia; kartice sa pretragom i sajtovima ostaju otvorene
+    if (zatvori) for (const k of [...strane.map(x => x.kartica), id]) if (k && kartice.has(k)) zatvoriKarticu(k);   // automatska pretraga: kartice ranijih pretraga se zatvaraju
     return { ok: true, upit, rezultati: rez.slice(0, 10), strane };
   } finally { traziRadi = false; }
 });

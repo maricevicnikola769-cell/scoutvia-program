@@ -4,7 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('ScoutviaRacunar', {
   pdf: ime => ipcRenderer.invoke('scoutvia-pdf', String(ime || '')),
-  traziIProcitaj: (upit, n, jezik) => ipcRenderer.invoke('scoutvia-trazi', String(upit || ''), Number(n) || 5, String(jezik || 'sr'))
+  traziIProcitaj: (upit, n, jezik, zatvori) => ipcRenderer.invoke('scoutvia-trazi', String(upit || ''), Number(n) || 5, String(jezik || 'sr'), !!zatvori)
 });
 if (location.protocol === 'file:' && location.pathname.endsWith('/istorija.html')) {
   contextBridge.exposeInMainWorld('ScoutviaIstorija', {
